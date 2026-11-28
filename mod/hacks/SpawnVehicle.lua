@@ -1,6 +1,7 @@
 local mod = ...
 local TweakDb = mod.require('mod/helpers/TweakDb')
 
+-- Spawns a vehicle in front of the player
 return function(vehicleTweakId, spawnDistance, unlockDoors)
 	vehicleTweakId = TweakDb.toVehicleTweakId(vehicleTweakId)
 
@@ -13,25 +14,49 @@ return function(vehicleTweakId, spawnDistance, unlockDoors)
 	end
 
 	local player = Game.GetPlayer()
-
+	local playerPosition = player:GetWorldPosition()
 	local forwardVector = player:GetWorldForward()
-	local offsetVector = Vector3.new(forwardVector.x * spawnDistance, forwardVector.y * spawnDistance, forwardVector.z)
 
-	local spawnTransform = player:GetWorldTransform()
-	local spawnPosition = spawnTransform.Position:ToVector4()
-	spawnPosition = Vector4.new(spawnPosition.x + offsetVector.x, spawnPosition.y + offsetVector.y, spawnPosition.z + offsetVector.z, spawnPosition.w)
+	local spawnPosition = Vector4.new(
+		playerPosition.x + forwardVector.x * spawnDistance,
+		playerPosition.y + forwardVector.y * spawnDistance,
+		playerPosition.z + forwardVector.z,
+		1.0
+	)
 
-	spawnTransform:SetPosition(spawnTransform, spawnPosition)
+	local spawnTransform = WorldTransform.new()
+	spawnTransform:SetPosition(spawnPosition)
+	spawnTransform:SetOrientation(player:GetWorldOrientation())
 
-	local vehicleEntityId = Game.GetPreventionSpawnSystem():RequestSpawn(vehicleTweakId, 1, spawnTransform)
+	-- The entity spawner provided by Cyber Engine Tweaks
+	local spawned, vehicleEntityId = pcall(function()
+		return exEntitySpawner.SpawnRecord(vehicleTweakId, spawnTransform)
+	end)
+
+	if not spawned or not vehicleEntityId or vehicleEntityId.hash == 0 then
+		-- Fallback to the game spawner (can't track the spawned entity)
+		pcall(function()
+			Game.GetPreventionSpawnSystem():RequestUnitSpawn(vehicleTweakId, spawnTransform)
+		end)
+
+		return
+	end
 
 	if unlockDoors then
+		local attempts = 0
+
 		mod.every(0.5, function(timer)
 			local vehicleHandle = Game.FindEntityByID(vehicleEntityId)
 
-			if vehicleHandle then
-				vehicleHandle:GetVehiclePS():UnlockAllVehDoors()
+			attempts = attempts + 1
 
+			if vehicleHandle then
+				pcall(function()
+					vehicleHandle:GetVehiclePS():UnlockAllVehDoors()
+				end)
+
+				mod.halt(timer.id)
+			elseif attempts > 20 then
 				mod.halt(timer.id)
 			end
 		end)

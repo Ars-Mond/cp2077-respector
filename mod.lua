@@ -145,7 +145,11 @@ end
 ---@return void
 function mod.onUpdateEvent(delta)
 	if #timers > 0 then
-		for i, timer in ipairs(timers) do
+		local expired = {}
+
+		for i = #timers, 1, -1 do
+			local timer = timers[i]
+
 			timer.delay = timer.delay - delta
 
 			if timer.delay <= 0 then
@@ -153,10 +157,17 @@ function mod.onUpdateEvent(delta)
 					timer.delay = timer.delay + timer.timeout
 				else
 					table.remove(timers, i)
-					i = i - 1
 				end
 
-				timer.callback(timer.args)
+				table.insert(expired, 1, timer)
+			end
+		end
+
+		for _, timer in ipairs(expired) do
+			local success, result = pcall(timer.callback, timer.args)
+
+			if not success then
+				print(('Respector: Error in delayed task: %s'):format(tostring(result)))
 			end
 		end
 	end

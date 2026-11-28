@@ -15,8 +15,27 @@ with useful extra features.
 
 ## Requirements
 
-- [Cyber Engine Tweaks](https://github.com/yamashi/CyberEngineTweaks) 1.20.0
-- Cyberpunk 2077 1.6
+- [Cyber Engine Tweaks](https://github.com/maximegmd/CyberEngineTweaks) 1.35+ (written against 1.38)
+- Cyberpunk 2077 2.x (the perk system of patch 2.0), Phantom Liberty is optional
+
+## What's new in 2.0
+
+The mod was updated for the game version 2.x:
+
+- **Perks:** The new perk trees of patch 2.0 (`NewPerks.*`) and the Relic tree of Phantom Liberty.
+  Perks are identified by the game names (eg. `Body_Central_Milestone_1`), 
+  the saved specs have the in-game perk names in the comments.
+  In the Balanced Mode the perks are validated against the attribute requirements, 
+  the required perks (which must be maxed out) and the available Perk Points / Relic Points.
+- **Skills:** The new skills Solo, Shinobi, Engineer, Netrunner and Headhunter (up to level 60).
+- **Points:** Perk and Attribute Points are calculated the same way as the game does it 
+  (level, skills and curves of the game). Points from shards are kept as `PerkShards` and `AttributeShards`.
+- **Level:** Up to 60 with Phantom Liberty (the cap is read from the game).
+- **Items:** Item tiers with "Plus" (eg. `EpicPlus`, `LegendaryPlusPlus`), new weapon mod slots, 
+  dynamic number of cyberware slots, removed upgrade components.
+- **Quick Tweaks:** Items and vehicles added in 2.0+ can be found by the exact record ID 
+  (eg. `Items.Preset_Overture_Kerry`).
+- Skills and perks from the specs saved in the game version 1.x are ignored, the rest of the spec is still loaded.
 
 ## Installation
 
@@ -35,8 +54,8 @@ The main concept of the mod is the spec file. Spec defines:
 - Street Cred
 - Attributes
 - Skills and their progression
-- Perks
-- Unused points
+- Perks (including Relic perks)
+- Extra points (shards, Relic points)
 - Equipped gear
   * Weapons with attachments and mods
   * Clothing with mods
@@ -58,42 +77,37 @@ Here is a portion of the spec file to get the overall idea:
 
 ```lua
 Character = {
-    Level = 50,
+    Level = 60,
     StreetCred = 50,
     Attributes = {
         Body = 20,
-        Reflexes = 18,
-        TechnicalAbility = 20,
-        Intelligence = 9,
-        Cool = 4,
+        Reflexes = 15,
+        TechnicalAbility = 9,
+        Intelligence = 3,
+        Cool = 15,
     },
     Skills = {
-        Athletics = 20,
-        Annihilation = 20,
-        StreetBrawler = 11,
-        Assault = 18,
-        Handguns = 18,
-        Blades = 15,
-        Crafting = 19,
-        Engineering = 20,
-        BreachProtocol = 7,
-        Quickhacking = 9,
-        Stealth = 4,
-        ColdBlood = 4,
+        Solo = 60,
+        Shinobi = 42,
+        Engineer = 20,
+        Netrunner = 1,
+        Headhunter = 35,
     },
     Perks = {
-        ...,
-        Engineering = {
-            Bladerunner = 2, -- Max: 2 / Increase damage to drones, mech and robots by 20/40%.
-            Tesla = 3, -- Max: 3 / Increase the charge multiplier for Tech weapons by 15/35/55%.
-            Insulation = 1, -- Max: 1 / Grants immunity to shock.
-            FuckAllWalls = 1, -- Max: 1 / Reduces the charge amount needed for Tech weapons ...
-            LicketySplit = 2, -- Max: 2 / Tech weapons charge time is reduced by 10/20%.
-            Superconductor = 1, -- Max: 1 / Tech weapons ignore Armor.
-            Revamp = 1, -- Max: 0+ / Increases damage Tech weapons by 25%, increases charge ...
+        Body = {
+            Body_Central_Milestone_1 = 1, -- Max: 1 / Rookie: Body 4 / Painkiller / Slow health regeneration in combat
+            Body_Central_Perk_1_2 = 1, -- Max: 1 / Rookie: Body 4 / Comeback Kid / Regeneration stronger on lower health
+            Body_Central_Milestone_3 = 3, -- Max: 3 / Expert: Body 15 / ... / Over Shield
+            ...
         },
         ...
+        Relic = {
+            Espionage_Central_Milestone_1 = 1, -- Max: 1 / Cost: 3 Relic point(s) / ... / New arms CW ability unlocked
+            ...
+        },
     },
+    PerkShards = 4,
+    RelicPoints = 15,
 },
 Equipment = {
     -- WIDOW MAKER / Weapon / Tech / Legendary
@@ -240,6 +254,9 @@ Applies spec defined by `specData`. The format of the spec data is the same as f
 For example, this useful snippet `Respector.ExecSpec({ Character = { Perks = {} } })` 
 will reset all purchased Perks and restore spent Perk Points. 
 
+And this one `Respector.ExecSpec({ Character = { Perks = { Body = true } } })` 
+will buy all Body perks (in the Balanced Mode only the perks you meet the requirements for and can afford).
+
 ### GUI
 
 The mod window opens with the Cyber Engine Tweaks console, 
@@ -254,8 +271,8 @@ You can choose the options for saving specs and see recent history.
 
 #### Respec
 
-Here you can reset Perk Points, like with the TABULA E-RASA shard, and respec the Attributes.
-Lowering an Attribute will lower the corresponding Skills and reset the Perks, which requirements are no longer met. 
+Here you can reset Perk Points (including Relic Points) and respec the Attributes.
+Lowering an Attribute will reset the Perks, which requirements are no longer met. 
 
 ![Respector Respec](https://siberx.dev/cp2077-respector/respector-110-03-respec.png)
 

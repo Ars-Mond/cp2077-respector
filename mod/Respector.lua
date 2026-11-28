@@ -1,6 +1,6 @@
 local mod = ...
 
-local Respector = { version = '1.5.2' }
+local Respector = { version = '2.0.0' }
 Respector.__index = Respector
 
 local asyncWait = false
@@ -43,10 +43,21 @@ function Respector:loadComponents()
 	end
 end
 
-function Respector:prepareModules()
-	for _, module in ipairs(components.modules) do
-		self[module.name]:prepare()
+function Respector:isGameReady()
+	local success, player = pcall(function()
+		return Game.GetPlayer()
+	end)
+
+	return success and player ~= nil
+end
+
+function Respector:checkGameReady()
+	if not self:isGameReady() then
+		print('Respector: Load a save game first.')
+		return false
 	end
+
+	return true
 end
 
 function Respector:prepareModules()
@@ -72,7 +83,7 @@ function Respector:releaseModulesAsync(waitTime)
 end
 
 function Respector:usingModule(moduleName, callback)
-	if not self[moduleName] then
+	if not self[moduleName] or not self:isGameReady() then
 		return nil
 	end
 
@@ -86,7 +97,7 @@ function Respector:usingModule(moduleName, callback)
 end
 
 function Respector:usingModuleAsync(moduleName, waitTime, callback)
-	if not self[moduleName] then
+	if not self[moduleName] or not self:isGameReady() then
 		return nil
 	end
 
@@ -107,6 +118,11 @@ end
 
 function Respector:saveSpec(specName, specOptions)
 	if asyncWait then
+		print('Respector: The previous operation is still in progress, try again in a moment.')
+		return false
+	end
+
+	if not self:checkGameReady() then
 		return false
 	end
 
@@ -146,6 +162,11 @@ end
 
 function Respector:loadSpec(specName, specOptions)
 	if asyncWait then
+		print('Respector: The previous operation is still in progress, try again in a moment.')
+		return false
+	end
+
+	if not self:checkGameReady() then
 		return false
 	end
 
@@ -179,6 +200,11 @@ end
 
 function Respector:execSpec(specData, specOptions)
 	if asyncWait then
+		print('Respector: The previous operation is still in progress, try again in a moment.')
+		return false
+	end
+
+	if not self:checkGameReady() then
 		return false
 	end
 

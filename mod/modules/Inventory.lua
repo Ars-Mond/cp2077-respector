@@ -24,39 +24,43 @@ function InventoryModule:prepare()
 
 	self.player = Game.GetPlayer()
 	self.transactionSystem = Game.GetTransactionSystem()
-	self.inventoryManager = Game.GetInventoryManager()
 	self.playerEquipmentData = equipmentSystem:GetPlayerData(self.player)
 	self.playerInventoryData = self.playerEquipmentData:GetInventoryManager()
-	self.craftingSystem = scriptableSystemsContainer:Get(CName.new('CraftingSystem'))
-	self.gameRPGManager = GetSingleton('gameRPGManager')
-	self.forceItemQuality = Game['gameRPGManager::ForceItemQuality;GameObjectgameItemDataCName']
-	self.itemModSystem = scriptableSystemsContainer:Get(CName.new('ItemModificationSystem'))
+	self.itemModSystem = scriptableSystemsContainer:Get('ItemModificationSystem')
 
 	self.tweakDb:load('mod/data/tweakdb-meta')
 	self.equipAreaDb:load('mod/data/equipment-areas')
 
 	self.attachmentSlots = mod.load('mod/data/attachment-slots')
+	self.attachmentSlotsByKey = {}
+	self.attachmentSlotsByName = {}
 
-	self.playerEquipmentData['EquipItemInSlot'] = self.playerEquipmentData['EquipItem;ItemIDInt32BoolBool']
-	self.playerEquipmentData['GetItemInEquipSlotArea'] = self.playerEquipmentData['GetItemInEquipSlot;gamedataEquipmentAreaInt32']
-	self.playerEquipmentData['GetSlotIndexInArea'] = self.playerEquipmentData['GetSlotIndex;ItemIDgamedataEquipmentArea']
+	for slotOrder, slotMeta in ipairs(self.attachmentSlots) do
+		slotMeta.order = slotOrder
+		slotMeta.tweakId = TweakDBID.new(slotMeta.id)
+
+		self.attachmentSlotsByKey[TweakDb.toKey(slotMeta.tweakId)] = slotMeta
+		self.attachmentSlotsByName[slotMeta.slot] = slotMeta
+	end
+
+	self.equipSlotCounts = {}
 end
 
 function InventoryModule:release()
 	self.player = nil
 	self.transactionSystem = nil
-	self.inventoryManager = nil
 	self.playerEquipmentData = nil
 	self.playerInventoryData = nil
-	self.craftingSystem = nil
-	self.gameRPGManager = nil
-	self.forceItemQuality = nil
 	self.itemModSystem = nil
 
 	self.tweakDb:unload()
 	self.equipAreaDb:unload()
 
 	self.attachmentSlots = nil
+	self.attachmentSlotsByKey = nil
+	self.attachmentSlotsByName = nil
+
+	self.equipSlotCounts = nil
 end
 
 function InventoryModule:fillSpec(specData, specOptions)
@@ -99,7 +103,7 @@ function InventoryModule:applySpec(specData, specOptions)
 	end
 
 	if updateEquipment or updateCyberware or updateInventory then
-		self:equipUsedSlots(equipedSlots)
+		self:equipUsedSlots(equipedSlots, specOptions.cheat)
 
 		mod.after(0.5, function()
 			if updateEquipment then
@@ -119,42 +123,95 @@ function InventoryModule:applySpec(specData, specOptions)
 	end
 end
 
-function InventoryModule:getEquipmentItems(specOptions)
-	local equipmentItemIds = {}
+-- Equipment areas
 
-	for _, equipArea in self.equipAreaDb:filter({ kind = { 'Weapon', 'Clothing', 'Grenade', 'Consumable' } }) do
-		for slotIndex = 1, equipArea.max do
-			local itemId = self.playerEquipmentData:GetItemInEquipSlotArea(equipArea.type, slotIndex - 1)
+function InventoryModule:hasEquipArea(equipAreaType)
+	local success, areaIndex = pcall(function()
+		return self.playerEquipmentData['GetEquipAreaIndex;gamedataEquipmentArea'](self.playerEquipmentData, equipAreaType)
+	end)
 
-			if itemId.id.hash ~= 0 then
-				table.insert(equipmentItemIds, itemId)
+	return success and type(areaIndex) == 'number' and areaIndex >= 0
+end
+
+-- Returns the number of slots in the equipment area
+-- (unlockedOnly excludes slots locked by perks, eg. the third Skeleton slot)
+function InventoryModule:getEquipSlotCount(equipArea, unlockedOnly)
+	local cacheKey = equipArea.type .. (unlockedOnly and ':unlocked' or '')
+
+	if self.equipSlotCounts[cacheKey] then
+		return self.equipSlotCounts[cacheKey]
+	end
+
+	local slotCount = 0
+
+	if self:hasEquipArea(equipArea.type) then
+		local success, result = pcall(function()
+			return self.playerEquipmentData:GetNumberOfSlots(equipArea.type, not unlockedOnly)
+		end)
+
+		if success and type(result) == 'number' then
+			slotCount = result
+		else
+			slotCount = equipArea.max
+		end
+	end
+
+	self.equipSlotCounts[cacheKey] = slotCount
+
+	return slotCount
+end
+
+function InventoryModule:getItemInEquipSlot(equipAreaType, slotIndex)
+	return self.playerEquipmentData['GetItemInEquipSlot;gamedataEquipmentAreaInt32'](self.playerEquipmentData, equipAreaType, slotIndex)
+end
+
+function InventoryModule:getEquipAreaOfItem(itemId)
+	local itemEquipAreaData = self.playerEquipmentData:GetEquipAreaFromItemID(itemId)
+
+	if not itemEquipAreaData or not itemEquipAreaData.areaType then
+		return nil
+	end
+
+	return self.equipAreaDb:find({ type = itemEquipAreaData.areaType.value })
+end
+
+function InventoryModule:getSlotIndex(itemId)
+	return self.playerEquipmentData['GetSlotIndex;ItemID'](self.playerEquipmentData, itemId)
+end
+
+function InventoryModule:getEquippedItems(criteria)
+	local itemIds = {}
+
+	for _, equipArea in self.equipAreaDb:filter(criteria) do
+		for slotIndex = 1, self:getEquipSlotCount(equipArea) do
+			local itemId = self:getItemInEquipSlot(equipArea.type, slotIndex - 1)
+
+			if itemId and itemId.id.hash ~= 0 then
+				table.insert(itemIds, itemId)
 			end
 		end
 	end
 
-	return self:getItemsById(equipmentItemIds, specOptions)
+	return itemIds
+end
+
+-- Collecting items
+
+function InventoryModule:getEquipmentItems(specOptions)
+	local itemIds = self:getEquippedItems({ kind = { 'Weapon', 'Clothing', 'Grenade', 'Consumable' } })
+
+	return self:getItemsById(itemIds, specOptions)
 end
 
 function InventoryModule:getCyberwareItems(specOptions)
-	local cyberwareItemIds = {}
+	local itemIds = self:getEquippedItems({ kind = 'Cyberware' })
 
-	for _, equipArea in self.equipAreaDb:filter({ kind = 'Cyberware' }) do
-		for slotIndex = 1, equipArea.max do
-			local itemId = self.playerEquipmentData:GetItemInEquipSlotArea(equipArea.type, slotIndex - 1)
-
-			if itemId.id.hash ~= 0 then
-				table.insert(cyberwareItemIds, itemId)
-			end
-		end
-	end
-
-	return self:getItemsById(cyberwareItemIds, specOptions)
+	return self:getItemsById(itemIds, specOptions)
 end
 
 function InventoryModule:getBackpackItems(specOptions)
 	local itemIds = {}
 
-	-- 'Progression Shard' -- It's a bug that it's stored?
 	local baseCriteria = { kind = { 'Weapon', 'Clothing', 'Cyberware', 'Mod', 'Grenade', 'Consumable', 'Quickhack' } }
 	local extraCriteria
 
@@ -162,22 +219,20 @@ function InventoryModule:getBackpackItems(specOptions)
 		extraCriteria = RarityFilter.asCriteria(specOptions.rarity)
 	end
 
-	local backpackData = self.playerInventoryData:GetPlayerInventoryItemsExcludingLoadout()
-
-	for _, itemData in ipairs(backpackData) do
+	for _, itemData in ipairs(self:getBackpackItemsData()) do
 		local itemMatch = false
 
 		if extraCriteria then
 			if extraCriteria.quality ~= nil and not itemMatch then
-				local itemQualityIndex = Quality.toValue(self.gameRPGManager:GetItemDataQuality(itemData).value)
+				local itemQualityIndex = Quality.toValue(self:getItemQuality(itemData))
 				local criteriaQualityIndex = Quality.toValue(extraCriteria.quality)
-				if itemQualityIndex >= criteriaQualityIndex then
+				if itemQualityIndex and criteriaQualityIndex and itemQualityIndex >= criteriaQualityIndex then
 					itemMatch = true
 				end
 			end
 
 			if extraCriteria.iconic ~= nil and not itemMatch then
-				local itemIconic = self.gameRPGManager:IsItemDataIconic(itemData)
+				local itemIconic = self:isItemIconic(itemData)
 				if extraCriteria.iconic == itemIconic then
 					itemMatch = true
 				end
@@ -190,9 +245,8 @@ function InventoryModule:getBackpackItems(specOptions)
 			local itemId = itemData:GetID()
 			local itemMeta = self.tweakDb:resolve(itemId.id)
 
-			--if not itemMeta or self.tweakDb:match(itemMeta, baseCriteria) then
 			if itemMeta and self.tweakDb:match(itemMeta, baseCriteria) then
-				table.insert(itemIds, itemData:GetID())
+				table.insert(itemIds, itemId)
 			end
 		end
 	end
@@ -204,6 +258,30 @@ function InventoryModule:getBackpackItems(specOptions)
 	end
 
 	return itemSpecs
+end
+
+function InventoryModule:getBackpackItemsData()
+	local success, items = pcall(function()
+		return self.playerInventoryData:GetPlayerInventoryItemsExcludingLoadout()
+	end)
+
+	if success and type(items) == 'table' then
+		return items
+	end
+
+	-- Fallback to the raw item list
+	local itemList = {}
+	local listed, allItems = self.transactionSystem:GetItemList(self.player)
+
+	if listed and type(allItems) == 'table' then
+		for _, itemData in ipairs(allItems) do
+			if itemData and not self:isEquipped(itemData:GetID()) then
+				table.insert(itemList, itemData)
+			end
+		end
+	end
+
+	return itemList
 end
 
 function InventoryModule:getItemsById(itemIds, specOptions)
@@ -219,7 +297,7 @@ function InventoryModule:getItemsById(itemIds, specOptions)
 			local itemKey = TweakDb.toKey(itemId.id)
 			local itemMeta = self.tweakDb:resolve(itemKey)
 			local itemQty = self.transactionSystem:GetItemQuantity(self.player, itemId)
-			local itemQuality = self.gameRPGManager:GetItemDataQuality(itemData).value
+			local itemQuality = self:getItemQuality(itemData)
 			local itemSkip = false
 
 			if itemData:HasTag('Quest') then
@@ -244,10 +322,8 @@ function InventoryModule:getItemsById(itemIds, specOptions)
 				local itemEquipArea, itemSlotIndex
 
 				if self:isEquipped(itemId) then
-					local itemEquipAreaData = self.playerEquipmentData:GetEquipAreaFromItemID(itemId)
-
-					itemEquipArea = self.equipAreaDb:find({ type = itemEquipAreaData.areaType.value })
-					itemSlotIndex = self.playerEquipmentData:GetSlotIndex(itemId) + 1
+					itemEquipArea = self:getEquipAreaOfItem(itemId)
+					itemSlotIndex = self:getSlotIndex(itemId) + 1
 				end
 
 				if itemMeta ~= nil then
@@ -263,7 +339,7 @@ function InventoryModule:getItemsById(itemIds, specOptions)
 						itemSpec.seed = itemId.rng_seed
 					end
 
-					if itemMeta.quality == nil then
+					if itemMeta.quality == nil and Quality.isValid(itemQuality) then
 						itemSpec.upgrade = itemQuality
 					end
 
@@ -277,9 +353,12 @@ function InventoryModule:getItemsById(itemIds, specOptions)
 					end
 
 					itemSpec.seed = itemId.rng_seed
-					itemSpec.upgrade = itemQuality
 
-					itemSpec._comment = '???'
+					if Quality.isValid(itemQuality) then
+						itemSpec.upgrade = itemQuality
+					end
+
+					itemSpec._comment = self:describeUnknownItem(itemId)
 					itemSpec._order = self.tweakDb:orderLast()
 
 					if itemEquipArea then
@@ -288,92 +367,27 @@ function InventoryModule:getItemsById(itemIds, specOptions)
 					end
 				end
 
-				if (not itemMeta or not itemMeta.quality) and itemQuality ~= 'Invalid' then
+				if (not itemMeta or not itemMeta.quality) and Quality.isValid(itemQuality) then
 					itemSpec._comment = itemSpec._comment .. ' / ' .. itemQuality
+				end
+
+				if self:isItemIconic(itemData) and not (itemMeta and itemMeta.iconic) then
+					itemSpec._comment = itemSpec._comment .. ' / Iconic'
 				end
 
 				self:appendStatsComment(itemSpec, itemMeta, itemData)
 
-				--local itemParts = itemData:GetItemParts()
-				--local itemPartsBySlots = {}
-				--
-				--for _, part in ipairs(itemParts) do
-				--	if part then
-				--		local slotId = part:GetSlotID(part)
-				--		local slotMeta = self.tweakDb:resolve(slotId)
-				--
-				--		if slotMeta and slotMeta.kind == 'Slot' then
-				--			itemPartsBySlots[slotMeta.id] = part:GetItemID(part)
-				--		end
-				--	end
-				--end
-
 				if not itemMeta or (itemMeta.kind ~= 'Mod' and itemMeta.kind ~= 'Quickhack') then
-					for _, slotMeta in ipairs(self.attachmentSlots) do
-						local slotId = self.tweakDb:toSlotTweakId(slotMeta.id)
+					local partSpecs = self:getItemPartSpecs(itemData, specOptions)
 
-						if itemData:HasPartInSlot(slotId) then
-							if itemSpec.slots == nil then
-								itemSpec.slots = {}
-								itemSpec._inline = false
-							end
-
-							local partSpec = {}
-
-							local partId = itemData:GetItemPart(slotId):GetItemID() --itemPartsBySlots[slotMeta.id]
-							local partMeta = self.tweakDb:resolve(partId.id)
-
-							--local partData = self.inventoryManager:CreateItemData(partId, self.player)
-							local partParams = gameItemModParams.new({ itemID = partId, quantity = 1 })
-							local partData = gameInventory.CreateItemData(partParams, self.player)
-							local partQuality = self.gameRPGManager:GetItemDataQuality(partData).value
-
-							partSpec.slot = slotMeta.slot
-
-							if partMeta ~= nil then
-								if partMeta.id ~= '' and specOptions.itemFormat == 'auto' then
-									partSpec.id = TweakDb.toItemAlias(partMeta.id)
-								elseif specOptions.itemFormat == 'struct' then
-									partSpec.id = TweakDb.toStruct(partId.id)
-								else
-									partSpec.id = TweakDb.toKey(partId.id)
-								end
-
-								if partMeta.rng or specOptions.keepSeed == 'always' then
-									partSpec.seed = partId.rng_seed
-								end
-
-								if partMeta.quality == nil then
-									partSpec.upgrade = partQuality
-								end
-
-								partSpec._comment = self.tweakDb:describe(partMeta)
-							else
-								if specOptions.itemFormat == 'struct' then
-									partSpec.id = TweakDb.toStruct(partId.id)
-								else
-									partSpec.id = TweakDb.toKey(partId.id)
-								end
-
-								partSpec.seed = partId.rng_seed
-								partSpec.upgrade = partQuality
-
-								partSpec._comment = '???'
-							end
-
-							if (not partMeta or partMeta.quality == nil) and partQuality ~= 'Invalid' then
-								partSpec._comment = partSpec._comment .. ' / ' .. partQuality
-							end
-
-							self:appendStatsComment(partSpec, partMeta, partData)
-
-							table.insert(itemSpec.slots, partSpec)
-						end
+					if #partSpecs > 0 then
+						itemSpec.slots = partSpecs
+						itemSpec._inline = false
 					end
 				end
 
 				if itemEquipArea then
-					if itemEquipArea.max > 1 then
+					if self:getEquipSlotCount(itemEquipArea) > 1 then
 						itemSpec.equip = itemSlotIndex
 					else
 						itemSpec.equip = true
@@ -394,7 +408,7 @@ function InventoryModule:getItemsById(itemIds, specOptions)
 
 				table.insert(itemSpecs, itemSpec)
 
-				itemSpecsByTweakDbId[TweakDb.toKey(itemId.id)] = itemSpec
+				itemSpecsByTweakDbId[itemKey] = itemSpec
 			end
 		end
 	end
@@ -406,6 +420,86 @@ function InventoryModule:getItemsById(itemIds, specOptions)
 	return itemSpecs
 end
 
+function InventoryModule:getItemPartSpecs(itemData, specOptions)
+	local partEntries = {}
+
+	for _, part in ipairs(itemData:GetItemParts()) do
+		local slotId = InnerItemData.GetSlotID(part)
+		local slotMeta = self.attachmentSlotsByKey[TweakDb.toKey(slotId)]
+
+		if slotMeta then
+			table.insert(partEntries, { part = part, slotMeta = slotMeta })
+		end
+	end
+
+	table.sort(partEntries, function(a, b)
+		return a.slotMeta.order < b.slotMeta.order
+	end)
+
+	local partSpecs = {}
+
+	for _, partEntry in ipairs(partEntries) do
+		local part = partEntry.part
+		local partSpec = {}
+
+		local partId = InnerItemData.GetItemID(part)
+		local partKey = TweakDb.toKey(partId.id)
+		local partMeta = self.tweakDb:resolve(partKey)
+		local partQuality = self:getPartQuality(part)
+
+		partSpec.slot = partEntry.slotMeta.slot
+
+		if partMeta ~= nil then
+			if partMeta.id ~= '' and specOptions.itemFormat == 'auto' then
+				partSpec.id = TweakDb.toItemAlias(partMeta.id)
+			elseif specOptions.itemFormat == 'struct' then
+				partSpec.id = TweakDb.toStruct(partKey)
+			else
+				partSpec.id = partKey
+			end
+
+			if partMeta.rng or specOptions.keepSeed == 'always' then
+				partSpec.seed = partId.rng_seed
+			end
+
+			if partMeta.quality == nil and Quality.isValid(partQuality) then
+				partSpec.upgrade = partQuality
+			end
+
+			partSpec._comment = self.tweakDb:describe(partMeta)
+		else
+			if specOptions.itemFormat == 'struct' then
+				partSpec.id = TweakDb.toStruct(partKey)
+			else
+				partSpec.id = partKey
+			end
+
+			partSpec.seed = partId.rng_seed
+
+			if Quality.isValid(partQuality) then
+				partSpec.upgrade = partQuality
+			end
+
+			partSpec._comment = self:describeUnknownItem(partId)
+		end
+
+		if (not partMeta or partMeta.quality == nil) and Quality.isValid(partQuality) then
+			partSpec._comment = partSpec._comment .. ' / ' .. partQuality
+		end
+
+		if partMeta and partMeta.kind == 'Mod' and partMeta.group == 'Scope' then
+			local ads = InnerItemData.GetStatValueByType(part, 'AimInTime')
+			local range = InnerItemData.GetStatValueByType(part, 'EffectiveRange')
+
+			partSpec._comment = partSpec._comment .. '\n' .. ('ADS Time %.2f%% / Range +%.2f'):format(ads, range)
+		end
+
+		table.insert(partSpecs, partSpec)
+	end
+
+	return partSpecs
+end
+
 function InventoryModule:appendStatsComment(itemSpec, itemMeta, itemData)
 	if itemMeta and itemMeta.kind == 'Mod' and itemMeta.group == 'Scope' then
 		local ads = itemData:GetStatValueByType('AimInTime')
@@ -414,6 +508,64 @@ function InventoryModule:appendStatsComment(itemSpec, itemMeta, itemData)
 		itemSpec._comment = itemSpec._comment .. '\n' .. ('ADS Time %.2f%% / Range +%.2f'):format(ads, range)
 	end
 end
+
+-- Items unknown to the bundled database (e.g. added in patch 2.0+)
+function InventoryModule:describeUnknownItem(itemId)
+	local comment
+
+	pcall(function()
+		local record = TweakDB:GetRecord(itemId.id)
+
+		if record then
+			local name = Game.GetLocalizedTextByKey(record:DisplayName())
+
+			if name and name ~= '' then
+				comment = name
+			end
+		end
+	end)
+
+	return comment or '???'
+end
+
+-- Quality
+
+-- Returns the item tier name including "Plus" (eg. "EpicPlus")
+function InventoryModule:getItemQuality(itemData)
+	local baseQuality = RPGManager.GetItemDataQuality(itemData)
+	local baseName = baseQuality and baseQuality.value or 'Invalid'
+
+	if not Quality.isValid(baseName) then
+		return baseName
+	end
+
+	local qualityStat = itemData:GetStatValueByType('Quality')
+	local plusStat = itemData:GetStatValueByType('IsItemPlus')
+	local tierName = Quality.fromTier(qualityStat * 2 + plusStat)
+
+	if Quality.toBase(tierName) ~= baseName then
+		return baseName
+	end
+
+	return tierName
+end
+
+function InventoryModule:getPartQuality(part)
+	if not InnerItemData.HasStatData(part, 'Quality') then
+		return 'Invalid'
+	end
+
+	local qualityStat = InnerItemData.GetStatValueByType(part, 'Quality')
+	local plusStat = InnerItemData.GetStatValueByType(part, 'IsItemPlus')
+
+	return Quality.fromTier(qualityStat * 2 + plusStat)
+end
+
+function InventoryModule:isItemIconic(itemData)
+	return itemData:GetStatValueByType('IsItemIconic') > 0
+end
+
+-- Applying items
 
 function InventoryModule:applyItemSpecs(itemSpecs, specOptions, equipedSlots)
 	for _, itemSpec in ipairs(itemSpecs) do
@@ -441,10 +593,6 @@ function InventoryModule:applyItemSpec(itemSpec, specOptions, equipedSlots)
 		if itemSpec.seed then
 			-- Cannot have more than one item with the same seed
 			itemCopy = 1
-
-			--if itemSpec.qty and itemSpec.qty > 1 then
-			--	print(warning)
-			--end
 		else
 			itemCopy = (itemSpec.qty or 1)
 		end
@@ -460,10 +608,16 @@ function InventoryModule:applyItemSpec(itemSpec, specOptions, equipedSlots)
 
 		local skipCopy = false
 		local currentQty = self.transactionSystem:GetItemQuantity(self.player, itemId)
-		local currentEquipIndex = self.playerEquipmentData:GetSlotIndex(itemId) + 1
+		local currentEquipIndex = self:getSlotIndex(itemId) + 1
 
 		if itemMeta.stack then
-			self.transactionSystem:GiveItem(self.player, itemId, itemSpec.add and itemSpec.qty or itemSpec.qty - currentQty)
+			local addQty = itemSpec.add and itemSpec.qty or itemSpec.qty - currentQty
+
+			if addQty > 0 then
+				self.transactionSystem:GiveItem(self.player, itemId, addQty)
+			elseif addQty < 0 then
+				self.transactionSystem:RemoveItem(self.player, itemId, -addQty)
+			end
 		else
 			-- Never add the exact same item (hash + seed) if it's already in inventory
 			if currentQty == 0 then
@@ -489,31 +643,30 @@ function InventoryModule:applyItemSpec(itemSpec, specOptions, equipedSlots)
 		if itemData ~= nil and not skipCopy then
 			local itemType = itemData:GetItemType().value
 
-			-- Guarantee max number of slots
+			-- Guarantee max number of slots (removes blockers from legacy clothing)
 
 			if itemSpec.slots == 'max' then
 				for _, part in ipairs(itemData:GetItemParts()) do
-					local slotId = part:GetSlotID(part)
-					local partItemId = part:GetItemID(part)
-					local partTweakId = TweakDBID.new(partItemId.id)
+					local slotId = InnerItemData.GetSlotID(part)
+					local partItemId = InnerItemData.GetItemID(part)
 
-                    if TweakDb.isSlotBlocker(partTweakId) then
-                        self.itemModSystem:RemoveItemPart(self.player, itemId, slotId, true)
-                        table.insert(removedParts, partItemId)
-                    end
+					if TweakDb.isSlotBlocker(partItemId.id) then
+						self.itemModSystem:RemoveItemPart(self.player, itemId, slotId, true)
+						table.insert(removedParts, partItemId)
+					end
 				end
 			end
 
 			-- Manage mods and attachments
 
-			if type(itemSpec.slots) == 'table' then -- and (itemMeta.kind == 'Weapon' or itemMeta.kind == 'Clothing' or itemMeta.kind == 'Cyberware')
-				for _, slotMeta in ipairs(self.attachmentSlots) do
-					local slotId = TweakDb.toTweakId(slotMeta.id)
+			if type(itemSpec.slots) == 'table' then
+				for _, part in ipairs(itemData:GetItemParts()) do
+					local slotId = InnerItemData.GetSlotID(part)
 
-					if itemData:HasPartInSlot(slotId) then
+					if self.attachmentSlotsByKey[TweakDb.toKey(slotId)] then
 						local partItemId = self.itemModSystem:RemoveItemPart(self.player, itemId, slotId, true)
 
-						if partItemId then
+						if partItemId and partItemId.id.hash ~= 0 then
 							table.insert(removedParts, partItemId)
 						end
 					end
@@ -531,12 +684,13 @@ function InventoryModule:applyItemSpec(itemSpec, specOptions, equipedSlots)
 					end
 
 					if slotSpec.slot and slotSpec.id then
-					    local partTweakId = TweakDb.toTweakId(slotSpec.id)
-                        if not TweakDb.isSlotBlocker(partTweakId) then
-						    local slotId = self.tweakDb:toSlotTweakId(slotSpec.slot, itemMeta.mod and itemMeta or itemType)
-						    local partItemId = self:applyItemSpec(slotSpec, specOptions)
+						local partTweakId = TweakDb.toItemTweakId(slotSpec.id)
 
-						    self.itemModSystem:InstallItemPart(self.player, itemId, partItemId, slotId)
+						if not TweakDb.isSlotBlocker(partTweakId) then
+							local slotId = self:resolveSlotTweakId(slotSpec.slot, itemMeta, itemType)
+							local partItemId = self:applyItemSpec(slotSpec, specOptions)
+
+							self.itemModSystem:InstallItemPart(self.player, itemId, partItemId, slotId)
 						end
 					end
 				end
@@ -544,7 +698,9 @@ function InventoryModule:applyItemSpec(itemSpec, specOptions, equipedSlots)
 
 			-- Keep item up to level
 
-			self.craftingSystem:SetItemLevel(itemData)
+			pcall(function()
+				CraftingSystem.SetItemLevel(self.player, itemData)
+			end)
 
 			-- Upgrade item quality
 
@@ -558,24 +714,27 @@ function InventoryModule:applyItemSpec(itemSpec, specOptions, equipedSlots)
 						itemQuality = Quality.min(itemQuality, itemMeta.max)
 					end
 				else
-					itemQuality = self.gameRPGManager:GetItemDataQuality(itemData).value
+					itemQuality = self:getItemQuality(itemData)
 				end
 
-				self.forceItemQuality(self.player, itemData, CName.new(itemQuality))
+				if Quality.isValid(itemQuality) then
+					RPGManager.ForceItemTier(self.player, itemData, itemQuality)
+				end
 			end
 
 			-- Equip item
 
 			if itemEquip then
 				if equipedSlots then
-					local itemEquipAreaData = self.playerEquipmentData:GetEquipAreaFromItemID(itemId)
-					local itemEquipArea = self.equipAreaDb:find({ type = itemEquipAreaData.areaType.value })
+					local itemEquipArea = self:getEquipAreaOfItem(itemId)
 
-					if not equipedSlots[itemEquipArea.type] then
-						equipedSlots[itemEquipArea.type] = {}
+					if itemEquipArea then
+						if not equipedSlots[itemEquipArea.type] then
+							equipedSlots[itemEquipArea.type] = {}
+						end
+
+						equipedSlots[itemEquipArea.type][itemEquipIndex] = itemId
 					end
-
-					equipedSlots[itemEquipArea.type][itemEquipIndex] = itemId
 				end
 			end
 
@@ -597,16 +756,34 @@ function InventoryModule:applyItemSpec(itemSpec, specOptions, equipedSlots)
 
 	if #removedParts > 0 then
 		mod.after(1.5, function()
+			local player = Game.GetPlayer()
+			local transactionSystem = Game.GetTransactionSystem()
+
 			for _, partItemId in ipairs(removedParts) do
-				if self.playerEquipmentData:HasItemInInventory(partItemId) then
-					self.transactionSystem:RemoveItem(self.player, partItemId, 1)
-					--self.craftingSystem:DisassembleItem(self.player, slotItemId, 1)
+				if transactionSystem:HasItem(player, partItemId) then
+					transactionSystem:RemoveItem(player, partItemId, 1)
 				end
 			end
 		end)
 	end
 
 	return itemId
+end
+
+function InventoryModule:resolveSlotTweakId(slotAlias, itemMeta, itemType)
+	-- Full slot name (AttachmentSlots.<name>)
+	local slotMeta = self.attachmentSlotsByName[slotAlias]
+
+	if slotMeta then
+		return slotMeta.tweakId
+	end
+
+	if type(slotAlias) == 'string' and slotAlias:find('%.') then
+		return TweakDBID.new(slotAlias)
+	end
+
+	-- Legacy short name (pre 2.0 specs)
+	return self.tweakDb:toSlotTweakId(slotAlias, itemMeta.mod and itemMeta or itemType)
 end
 
 function InventoryModule:completeItemSpec(itemSpec)
@@ -617,42 +794,47 @@ function InventoryModule:completeItemSpec(itemSpec)
 	return itemSpec
 end
 
+-- Equipping
+
 function InventoryModule:isEquipped(itemId)
 	return self.playerEquipmentData:IsEquipped(itemId)
 end
 
 function InventoryModule:equipItem(itemId, slotIndex)
 	if not self.playerEquipmentData:IsEquipped(itemId) then
-		self.playerEquipmentData:EquipItemInSlot(itemId, slotIndex - 1, true, true)
+		self.playerEquipmentData['EquipItem;ItemIDInt32BoolBool'](self.playerEquipmentData, itemId, slotIndex - 1, true, true)
 	end
 end
 
 function InventoryModule:unequipItem(itemId)
 	if self.playerEquipmentData:IsEquipped(itemId) then
-		self.playerEquipmentData:UnequipItem(itemId)
+		self.playerEquipmentData['UnequipItem;ItemID'](self.playerEquipmentData, itemId)
 	end
 end
 
-function InventoryModule:equipUsedSlots(equipedSlots)
-    for equipAreaType, equipedItems in pairs(equipedSlots) do
-        for slotIndex, itemId in pairs(equipedItems) do
-            local equipArea = self.equipAreaDb:find({ type = equipAreaType })
-            if equipArea.type == 'Weapon' then
-                mod.after(0.5, function()
-                    self:equipItem(itemId, slotIndex)
-                end)
-            else
-                self:equipItem(itemId, slotIndex)
-            end
-        end
-    end
+function InventoryModule:equipUsedSlots(equipedSlots, cheatMode)
+	for equipAreaType, equipedItems in pairs(equipedSlots) do
+		for slotIndex, itemId in pairs(equipedItems) do
+			local equipArea = self.equipAreaDb:find({ type = equipAreaType })
+
+			if equipArea and slotIndex <= self:getEquipSlotCount(equipArea, not cheatMode) then
+				if equipArea.type == 'Weapon' then
+					mod.after(0.5, function()
+						self:equipItem(itemId, slotIndex)
+					end)
+				else
+					self:equipItem(itemId, slotIndex)
+				end
+			end
+		end
+	end
 end
 
 function InventoryModule:unequipUnusedSlots(slotCriteria, equipedSlots)
 	for _, equipArea in self.equipAreaDb:filter(slotCriteria) do
-		for slotIndex = 1, equipArea.max do
+		for slotIndex = 1, self:getEquipSlotCount(equipArea) do
 			if not equipedSlots or not equipedSlots[equipArea.type] or not equipedSlots[equipArea.type][slotIndex] then
-				local equipedItemId = self.playerEquipmentData:GetItemInEquipSlotArea(equipArea.type, slotIndex - 1)
+				local equipedItemId = self:getItemInEquipSlot(equipArea.type, slotIndex - 1)
 
 				if equipedItemId and equipedItemId.id.hash ~= 0 then
 					self:unequipItem(equipedItemId)
@@ -664,8 +846,8 @@ end
 
 function InventoryModule:validateEquipment()
 	for _, equipArea in self.equipAreaDb:filter({ kind = { 'Weapon', 'Clothing', 'Cyberware' } }) do
-		for slotIndex = 1, equipArea.max do
-			local equipedItemId = self.playerEquipmentData:GetItemInEquipSlotArea(equipArea.type, slotIndex - 1)
+		for slotIndex = 1, self:getEquipSlotCount(equipArea) do
+			local equipedItemId = self:getItemInEquipSlot(equipArea.type, slotIndex - 1)
 
 			if equipedItemId and equipedItemId.id.hash ~= 0 then
 				local equipedItemData = self.transactionSystem:GetItemData(self.player, equipedItemId)

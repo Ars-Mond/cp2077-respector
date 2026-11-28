@@ -1,3 +1,5 @@
+-- Player equipment areas (gamedataEquipmentArea).
+-- `max` is the fallback number of slots, the actual number is requested from the equipment system.
 return {
 	{ type = "Weapon", max = 3, name = "Weapon", kind = "Weapon" },
 
@@ -13,21 +15,13 @@ return {
 	{ type = "FrontalCortexCW", max = 3, name = "Cyberware / Frontal Cortex", kind = "Cyberware", group = "Frontal Cortex" },
 	{ type = "EyesCW", max = 1, name = "Cyberware / Ocular System", kind = "Cyberware", group = "Ocular System" },
 	{ type = "CardiovascularSystemCW", max = 3, name = "Cyberware / Circulatory System", kind = "Cyberware", group = "Circulatory System" },
-	{ type = "ImmuneSystemCW", max = 2, name = "Cyberware / Immune System", kind = "Cyberware", group = "Immune System" },
-	{ type = "NervousSystemCW", max = 2, name = "Cyberware / Nervous System", kind = "Cyberware", group = "Nervous System" },
+	{ type = "NervousSystemCW", max = 3, name = "Cyberware / Nervous System", kind = "Cyberware", group = "Nervous System" },
 	{ type = "IntegumentarySystemCW", max = 3, name = "Cyberware / Integumentary System", kind = "Cyberware", group = "Integumentary System" },
-	{ type = "MusculoskeletalSystemCW", max = 2, name = "Cyberware / Skeleton", kind = "Cyberware", group = "Skeleton" },
-	{ type = "HandsCW", max = 1, name = "Cyberware / Hands", kind = "Cyberware", group = "Hands" },
+	{ type = "MusculoskeletalSystemCW", max = 3, name = "Cyberware / Skeleton", kind = "Cyberware", group = "Skeleton" },
+	{ type = "HandsCW", max = 2, name = "Cyberware / Hands", kind = "Cyberware", group = "Hands" },
 	{ type = "ArmsCW", max = 1, name = "Cyberware / Arms", kind = "Cyberware", group = "Arms" },
 	{ type = "LegsCW", max = 1, name = "Cyberware / Legs", kind = "Cyberware", group = "Legs" },
 
-	{ type = "QuickSlot", index = 17, max = 3, name = "Grenade", kind = "Grenade" },
-	{ type = "Consumable", index = 14, max = 3, name = "Consumable", kind = "Consumable" },
-
-	--{ type = "AbilityCW", max = 6, name = "?" },
-	--{ type = "Gadget", max = 1, name = "?" },
-	--{ type = "Splinter", max = 1, name = "?" },
-	--{ type = "PersonalLink", max = 1, name = "?" },
-	--{ type = "UnderwearTop", max = 1, name = "?" },
-	--{ type = "UnderwearBottom", max = 1, name = "?" },
+	{ type = "QuickSlot", max = 3, name = "Grenade", kind = "Grenade" },
+	{ type = "Consumable", max = 3, name = "Consumable", kind = "Consumable" },
 }

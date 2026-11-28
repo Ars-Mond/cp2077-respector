@@ -62,12 +62,16 @@ function CraftingModule:applySpec(specData)
 	end
 end
 
+local legacyComponents = {
+	LegenaryQuickhack = 'LegendaryQuickhack', -- Typo in pre 2.0 specs
+}
+
 function CraftingModule:getComponents()
 	local components = mod.load('mod/data/crafting-components')
 	local componentSpecs = {}
 
 	for componentAlias, component in pairs(components) do
-		local componentId = ItemID.new(TweakDBID.new(component.id))
+		local componentId = TweakDb.toItemId(component.id)
 		local componentQty = self.transactionSystem:GetItemQuantity(self.player, componentId)
 
 		componentSpecs[componentAlias] = componentQty
@@ -80,12 +84,20 @@ function CraftingModule:setComponents(componentSpecs)
 	local components = mod.load('mod/data/crafting-components')
 
 	for componentAlias, componentQty in pairs(componentSpecs) do
-		local component = components[componentAlias]
-		local componentId = ItemID.new(TweakDBID.new(component.id))
-		local currentQty = self.transactionSystem:GetItemQuantity(self.player, componentId)
+		local component = components[componentAlias] or components[legacyComponents[componentAlias] or '']
 
-		if currentQty ~= componentQty then
-			self.transactionSystem:GiveItem(self.player, componentId, componentQty - currentQty)
+		-- Unknown and obsolete components (eg. upgrade components) are ignored
+		if component and type(componentQty) == 'number' then
+			local componentId = TweakDb.toItemId(component.id)
+			local currentQty = self.transactionSystem:GetItemQuantity(self.player, componentId)
+
+			componentQty = math.max(0, math.floor(componentQty))
+
+			if componentQty > currentQty then
+				self.transactionSystem:GiveItem(self.player, componentId, componentQty - currentQty)
+			elseif componentQty < currentQty then
+				self.transactionSystem:RemoveItem(self.player, componentId, currentQty - componentQty)
+			end
 		end
 	end
 end

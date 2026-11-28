@@ -3,19 +3,17 @@
 --
 return {
 	Crafting = {
+		-- Upgrade components were removed in the patch 2.0, they are ignored when loading.
 		Components = {
 			CommonItem = 23466,
 			UncommonItem = 13685,
 			RareItem = 7402,
-			RareUpgrade = 15908,
 			EpicItem = 1107,
-			EpicUpgrade = 4244,
 			LegendaryItem = 363,
-			LegendaryUpgrade = 612,
 			UncommonQuickhack = 1054,
 			RareQuickhack = 613,
 			EpicQuickhack = 230,
-			LegenaryQuickhack = 98,
+			LegendaryQuickhack = 98,
 		},
 
 		Recipes = {

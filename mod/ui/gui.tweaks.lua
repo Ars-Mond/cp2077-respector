@@ -304,6 +304,7 @@ function tweaksGui.onDrawEvent()
 
 				ImGui.TextWrapped('1. Start typing in the search bar (at least 2 characters)\n   to find items, vehicles, resources, facts.')
 				ImGui.TextWrapped('2. Select entry to get the available tweaks.')
+				ImGui.TextWrapped('3. Items added in 2.0+ can be found by the exact record ID\n   (eg. Items.Preset_Overture_Kerry).')
 
 				ImGui.Spacing()
 			end
@@ -676,6 +677,27 @@ function tweaksGui.onTweakSearchChange()
 		end
 	end
 
+	-- Exact record ID (eg. "Items.Preset_Overture_Kerry") of an item unknown to the bundled database
+	if #searchResults == 0 then
+		local recordId = str.trim(userState.tweakSearch)
+
+		if recordId:find('^%w+%.[%w_%.]+$') then
+			local recordKey = TweakDb.toKey(recordId)
+
+			if not tweakDb:resolvable(recordKey) then
+				local recordMeta = TweakDb.describeRecord(recordId)
+
+				if recordMeta then
+					table.insert(searchResults, {
+						entryKey = recordKey,
+						entryMeta = recordMeta,
+						entryOrder = '0',
+					})
+				end
+			end
+		end
+	end
+
 	tweakDb:unload()
 
 	array.sort(searchResults, 'entryOrder')
@@ -793,7 +815,10 @@ function tweaksGui.onTweakSearchResultSelect()
 
 			viewData.equipOptionList = { 'No', 'Yes' }
 
-			if equipArea.max > 1 then
+			if not equipArea then
+				tweak.itemCanBeEquipped = false
+				viewData.equipOptionList = {}
+			elseif equipArea.max > 1 then
 				for slotIndex = 1, equipArea.max do
 					viewData.equipOptionList[slotIndex + 1] = 'Slot ' .. slotIndex
 				end
@@ -1043,7 +1068,7 @@ function tweaksGui.getCurrentItemSpec()
 	if tweak.entryMeta.kind == 'Weapon' and not tweak.entryMeta.quality then
 		tweakDb:load('mod/data/tweakdb-meta')
 
-		local upgradedItem = tweakDb:find({ ref = tweak.entryKey, quality = tweak.itemQuality })
+		local upgradedItem = tweakDb:find({ ref = tweak.entryKey, quality = Quality.toBase(tweak.itemQuality) })
 
 		if upgradedItem then
 			itemSpec.id = upgradedItem.id

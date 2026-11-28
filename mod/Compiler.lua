@@ -174,102 +174,82 @@ function Compiler:collectTweakDbInfo(outputCsvPath)
 	end
 end
 
-function Compiler:collectPerkInfo(outputInfoPath, outputSchemaPath)
+-- Collects the perks (patch 2.0+) from TweakDB in the format of "mod/data/perks.lua".
+-- The result contains localized names and can be used to update the bundled perks data.
+function Compiler:collectPerkInfo(outputInfoPath)
 	if not outputInfoPath then
 		outputInfoPath = mod.path('mod/data/perks-info.lua')
 	end
 
-	if not outputSchemaPath then
-		outputSchemaPath = mod.path('mod/data/perks-schema.lua')
-	end
+	local attributeDatas = {
+		{ id = "NewPerks.BodyAttributeData", attr = "Body" },
+		{ id = "NewPerks.ReflexesAttributeData", attr = "Reflexes" },
+		{ id = "NewPerks.TechnicalAbilityAttributeData", attr = "TechnicalAbility" },
+		{ id = "NewPerks.IntelligenceAttributeData", attr = "Intelligence" },
+		{ id = "NewPerks.CoolAttributeData", attr = "Cool" },
+		{ id = "NewPerks.EspionageAttributeData", attr = "Relic", relic = true },
+	}
+
+	local espionageMilestones = {
+		Espionage_Central_Milestone_1 = true,
+		Espionage_Left_Milestone_Perk = true,
+		Espionage_Right_Milestone_1 = true,
+	}
 
 	local finfo = io.open(outputInfoPath, 'w')
 	finfo:write('return {\n')
 
-	local fschema = io.open(outputSchemaPath, 'w')
-	fschema:write('return {\n')
+	for index, attributeData in ipairs(attributeDatas) do
+		local attrRecord = TweakDB:GetRecord(attributeData.id)
 
-	local sep = false
+		if attrRecord then
+			if index > 1 then
+				finfo:write('\n')
+			end
 
-    --for _, attrRec in ipairs(TweakDB:GetRecords('gamedataAttribute_Record')) do
-    --    local attr = attrRec:EnumName()
-    --    for _, skillRec in ipairs(attrRec:Proficiencies()) do
-    --      local skill = skillRec:EnumName().value
+			finfo:write(('\t-- %s\n'):format(attributeData.attr))
 
-    local skillMetas = {
-        { id = "Proficiencies.Athletics", name = "Athletics", attr = "Body" },
-        { id = "Proficiencies.Demolition", name = "Annihilation", attr = "Body" },
-        { id = "Proficiencies.Brawling", name = "Street Brawler", attr = "Body" },
-        { id = "Proficiencies.Assault", name = "Assault", attr = "Reflexes" },
-        { id = "Proficiencies.Gunslinger", name = "Handguns", attr = "Reflexes" },
-        { id = "Proficiencies.Kenjutsu", name = "Blades", attr = "Reflexes" },
-        { id = "Proficiencies.Crafting", name = "Crafting", attr = "TechnicalAbility" },
-        { id = "Proficiencies.Engineering", name = "Engineering", attr = "TechnicalAbility" },
-        { id = "Proficiencies.Hacking", name = "Breach Protocol", attr = "Intelligence" },
-        { id = "Proficiencies.CombatHacking", name = "Quickhacking", attr = "Intelligence" },
-        { id = "Proficiencies.Stealth", name = "Stealth", attr = "Cool" },
-        { id = "Proficiencies.ColdBlood", name = "Cold Blood", attr = "Cool" },
-    }
+			for _, perkRecord in ipairs(attrRecord:Perks()) do
+				local perkType = perkRecord:EnumName().value
+				local perkMax = perkRecord:GetLevelsCount()
+				local tierRecord = perkRecord:Tier()
+				local tier = tierRecord and tierRecord:EnumName().value:gsub('NewPerkTier$', '') or ''
+				local req = tierRecord and tierRecord:RequiredAttributePoints() or 0
+				local categoryRecord = perkRecord:Category()
+				local kind = categoryRecord and categoryRecord:EnumName():gsub('NewPerkCategory$', '') or ''
+				local name = GetLocalizedText(perkRecord:Loc_name_key())
+				local desc = perkRecord:EnumComment()
 
-    for _, skillMeta in ipairs(skillMetas) do
-        local skillRec = TweakDB:GetRecord(skillMeta.id)
-        local skill = skillMeta.name:gsub('[^%w]', '')
-        local attr = skillMeta.attr
+				local requires = {}
 
-        if sep then
-            finfo:write('\n')
-        else
-            sep = true
-        end
+				for _, reqRecord in ipairs(perkRecord:RequiresPerks()) do
+					table.insert(requires, ('%q'):format(reqRecord:EnumName().value))
+				end
 
-        finfo:write(('\t-- %s\n'):format(skillMeta.name))
+				local extra = ''
 
-        fschema:write('{\n')
-        fschema:write(('\tname = %q,\n'):format(skill))
-        fschema:write('\tscope = "Perks",\n')
-        fschema:write('\tchildren = {\n')
+				if attributeData.relic then
+					extra = ', relic = true'
 
-        for _, areaRec in ipairs(skillRec:PerkAreas()) do
-            local req = math.max(3, areaRec:Requirement():ValueToCheck())
-            for _, perkRec in ipairs(areaRec:Perks()) do
-                local type = perkRec:EnumName().value
-                local max = perkRec:GetLevelsCount()
-                local name = GetLocalizedText(perkRec:Loc_name_key())
-                local desc = GetLocalizedText(perkRec:Loc_desc_key()):gsub('{.+}', 'X')
-                local alias = name:gsub('%s%l', string.upper):gsub('[^%w]', ''):gsub('^200', 'TwoHundred')
+					if espionageMilestones[perkType] then
+						extra = extra .. ', cost = 3'
+					end
+				end
 
-                finfo:write(
-                    ('\t{ alias = %q, type = %q, max = %d, attr = %q, req = %d, skill = %q, name = %q, desc = %q },\n')
-                    :format(alias, type, max, attr, req, skill, name, desc)
-                )
+				finfo:write(
+					('\t{ alias = %q, type = %q, attr = %q, tier = %q, req = %d, max = %d, kind = %q, requires = { %s }%s, name = %q, desc = %q },\n')
+					:format(perkType, perkType, attributeData.attr, tier, req, perkMax, kind, table.concat(requires, ', '), extra, name, desc)
+				)
+			end
+		end
+	end
 
-                fschema:write(('\t\t{ name = %q, comment = perkDescription },\n'):format(alias))
-            end
-        end
+	finfo:write('}\n')
+	finfo:close()
 
-        local traitRec = skillRec:Trait()
-        local type = traitRec:EnumName().value
-        local req = traitRec:Requirement():ValueToCheck()
-        local max = 999
-        local name = GetLocalizedText(traitRec:Loc_name_key())
-        local desc = GetLocalizedText(traitRec:Loc_desc_key()):gsub('{.+}', 'X')
-        local alias = name:gsub('%s%l', string.upper):gsub('[^%w]', '')
-
-        finfo:write(
-            ('\t{ alias = %q, type = %q, max = %d, attr = %q, trait = true, req = %d, skill = %q, name = %q, desc = %q },\n')
-            :format(alias, type, max, attr, req, skill, name, desc)
-        )
-
-        fschema:write(('\t\t{ name = %q, comment = perkDescription },\n'):format(alias))
-        fschema:write('\t},\n')
-        fschema:write('},\n')
-    end
-
-    finfo:write('}')
-    finfo:close()
-
-    fschema:write('}')
-    fschema:close()
+	if mod.debug then
+		print(('[DEBUG] Respector: Collected perks info.'))
+	end
 end
 
 function Compiler:compileSamplePacks(samplePacksDir, samplePacks)
@@ -329,7 +309,7 @@ function Compiler:compileSamplePacks(samplePacksDir, samplePacks)
 								local matched = true
 
 								if itemMeta.group2 == 'Cyberdeck' then
-									local slotsNum = Quality.toValue(itemMeta.quality) + 1
+									local slotsNum = (Quality.toBaseValue(itemMeta.quality) or 1) + 1
 
 									if partSlot.index > slotsNum then
 										matched = false

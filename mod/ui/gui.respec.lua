@@ -29,10 +29,14 @@ end
 
 function respecGui.initViewState()
 	viewData.respecAttrsActive = false
+	viewData.respecAttrsData = nil
+	viewData.respecAttrPoints = nil
 
 	respector:usingModule('character', function(character)
 		viewData.respecAttrsData = character:getAttributeLevels()
 		viewData.respecAttrPoints = character:getAttributeEarnedPoints(userState.cheatMode)
+		viewData.respecAttrMin = character:getAttributeMinLevel()
+		viewData.respecAttrMax = character:getAttributeMaxLevel()
 	end)
 end
 
@@ -46,10 +50,22 @@ function respecGui.onDrawEvent(justOpened)
 
 	ImGui.Spacing()
 
+	if not viewData.respecAttrsData then
+		ImGuiX.PushStyleColor(ImGuiCol.Text, 0xff9f9f9f)
+		ImGui.TextWrapped('Load a save game first.')
+		ImGuiX.PopStyleColor()
+
+		if ImGui.Button('Refresh', viewData.gridFullWidth, viewData.buttonHeight) then
+			respecGui.initViewState()
+		end
+
+		return
+	end
+
 	-- Reset Perks
 	ImGui.Text('Reset Perks')
 	ImGuiX.PushStyleColor(ImGuiCol.Text, 0xff9f9f9f)
-	ImGui.TextWrapped('Restore all spent Perk Points, allowing you to redistribute them. Has the same effect as from buying the TABULA E-RASA shard.')
+	ImGui.TextWrapped('Restore all spent Perk Points and Relic Points, allowing you to redistribute them.')
 	ImGuiX.PopStyleColor()
 	ImGui.Spacing()
 
@@ -64,7 +80,7 @@ function respecGui.onDrawEvent(justOpened)
 	-- Respec Attributes
 	ImGui.Text('Respec Attributes')
 	ImGuiX.PushStyleColor(ImGuiCol.Text, 0xff9f9f9f)
-	ImGui.TextWrapped('Adjust Attributes levels. Lowering an Attribute will lower corresponding Skills and reset Perks, which requirements are no longer met.')
+	ImGui.TextWrapped('Adjust Attributes levels. Lowering an Attribute will reset Perks, which requirements are no longer met.')
 	ImGuiX.PopStyleColor()
 
 	local respecAttrUnusedPoints = viewData.respecAttrPoints
@@ -118,8 +134,8 @@ function respecGui.onDrawEvent(justOpened)
 					ImGui.SetWindowFocus()
 				end
 
-				attrNewLevel = math.max(attrNewLevel, 3)
-				attrNewLevel = math.min(attrNewLevel, 20)
+				attrNewLevel = math.max(attrNewLevel, viewData.respecAttrMin or 3)
+				attrNewLevel = math.min(attrNewLevel, viewData.respecAttrMax or 20)
 
 				viewData.respecAttrsData[respecAttr.attr] = attrNewLevel
 			end

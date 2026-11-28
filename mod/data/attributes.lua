@@ -1,7 +1,7 @@
 return {
-	{ alias = "Body", type = "Strength", min = 3, max = 20, skills = { "Athletics", "Annihilation", "StreetBrawler" } },
-	{ alias = "Reflexes", type = "Reflexes", min = 3, max = 20, skills = { "Assault", "Handguns", "Blades" } },
-	{ alias = "TechnicalAbility", type = "TechnicalAbility", min = 3, max = 20, skills = { "Crafting", "Engineering" } },
-	{ alias = "Intelligence", type = "Intelligence", min = 3, max = 20, skills = { "BreachProtocol", "Quickhacking" } },
-	{ alias = "Cool", type = "Cool", min = 3, max = 20, skills = { "Stealth", "ColdBlood" } },
+	{ alias = "Body", type = "Strength", data = "BodyAttributeData", min = 3, max = 20 },
+	{ alias = "Reflexes", type = "Reflexes", data = "ReflexesAttributeData", min = 3, max = 20 },
+	{ alias = "TechnicalAbility", type = "TechnicalAbility", data = "TechnicalAbilityAttributeData", min = 3, max = 20 },
+	{ alias = "Intelligence", type = "Intelligence", data = "IntelligenceAttributeData", min = 3, max = 20 },
+	{ alias = "Cool", type = "Cool", data = "CoolAttributeData", min = 3, max = 20 },
 }

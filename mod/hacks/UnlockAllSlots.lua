@@ -1,40 +1,27 @@
 local mod = ...
-local SimpleDb = mod.require('mod/helpers/SimpleDb')
 local TweakDb = mod.require('mod/helpers/TweakDb')
+local EquipmentHelper = mod.require('mod/helpers/EquipmentHelper')
 
+-- Removes slot blockers from the equipped items.
+-- Mostly irrelevant since patch 2.0, because clothing mods were removed from the game.
 return function()
 	local player = Game.GetPlayer()
 	local transactionSystem = Game.GetTransactionSystem()
-	local itemModSystem = Game.GetScriptableSystemsContainer():Get(CName.new('ItemModificationSystem'))
-	local equipmentSystem = Game.GetScriptableSystemsContainer():Get(CName.new('EquipmentSystem'))
-	local playerEquipmentData = equipmentSystem:GetPlayerData(player)
+	local itemModSystem = Game.GetScriptableSystemsContainer():Get('ItemModificationSystem')
 
-	playerEquipmentData['GetItemInEquipSlotArea'] = playerEquipmentData['GetItemInEquipSlot;gamedataEquipmentAreaInt32']
+	for _, itemId in ipairs(EquipmentHelper.getEquippedItems({ kind = { 'Clothing', 'Weapon' } }, player)) do
+		local itemData = transactionSystem:GetItemData(player, itemId)
 
-	local equipAreaDb = SimpleDb:new('mod/data/equipment-areas')
+		if itemData ~= nil then
+			for _, part in ipairs(itemData:GetItemParts()) do
+				local slotId = InnerItemData.GetSlotID(part)
+				local partId = InnerItemData.GetItemID(part)
 
-	for _, equipArea in equipAreaDb:filter({ kind = { 'Clothing', 'Weapon' } }) do
-		for slotIndex = 1, equipArea.max do
-			local itemId = playerEquipmentData:GetItemInEquipSlotArea(equipArea.type, slotIndex - 1)
-
-			if itemId.id.hash ~= 0 then
-				local itemData = transactionSystem:GetItemData(player, itemId)
-
-				if itemData ~= nil then
-					for _, part in ipairs(itemData:GetItemParts()) do
-						local slotId = part:GetSlotID(part)
-						local partId = part:GetItemID(part)
-						local tweakId = TweakDBID.new(partId.id)
-
-                        if TweakDb.isSlotBlocker(tweakId) then
-                            itemModSystem:RemoveItemPart(player, itemId, slotId, true)
-                            transactionSystem:RemoveItem(player, partId, 1)
-                        end
-					end
+				if TweakDb.isSlotBlocker(partId.id) then
+					itemModSystem:RemoveItemPart(player, itemId, slotId, true)
+					transactionSystem:RemoveItem(player, partId, 1)
 				end
 			end
 		end
 	end
-
-	equipAreaDb:unload()
 end

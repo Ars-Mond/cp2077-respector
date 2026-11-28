@@ -1,31 +1,16 @@
 local mod = ...
-local SimpleDb = mod.require('mod/helpers/SimpleDb')
+local EquipmentHelper = mod.require('mod/helpers/EquipmentHelper')
 
+-- Removes the quest mark from the equipped items
 return function()
 	local player = Game.GetPlayer()
 	local transactionSystem = Game.GetTransactionSystem()
-	local equipmentSystem = Game.GetScriptableSystemsContainer():Get(CName.new('EquipmentSystem'))
-	local playerEquipmentData = equipmentSystem:GetPlayerData(player)
 
-	playerEquipmentData['GetItemInEquipSlotArea'] = playerEquipmentData['GetItemInEquipSlot;gamedataEquipmentAreaInt32']
+	for _, itemId in ipairs(EquipmentHelper.getEquippedItems({ kind = { 'Weapon', 'Clothing' } }, player)) do
+		local itemData = transactionSystem:GetItemData(player, itemId)
 
-	local equipAreaDb = SimpleDb:new('mod/data/equipment-areas')
-
-	for _, equipArea in equipAreaDb:filter({ kind = { 'Weapon', 'Clothing' } }) do
-		for slotIndex = 1, equipArea.max do
-			local itemId = playerEquipmentData:GetItemInEquipSlotArea(equipArea.type, slotIndex - 1)
-
-			if itemId.id.hash ~= 0 then
-				local itemData = transactionSystem:GetItemData(player, itemId)
-
-				if itemData ~= nil then
-					if itemData:HasTag('Quest') then
-						itemData:RemoveDynamicTag('Quest')
-					end
-				end
-			end
+		if itemData ~= nil and itemData:HasTag('Quest') then
+			itemData:RemoveDynamicTag('Quest')
 		end
 	end
-
-	equipAreaDb:unload()
 end

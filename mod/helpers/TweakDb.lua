@@ -145,7 +145,7 @@ function TweakDb:describe(itemMeta, extended, sets, ellipsis)
 				comment = comment .. ' / ' .. itemMeta.group
 			end
 
-			if itemMeta.kind == 'Weapon' or (itemMeta.kind == 'Mod' and itemMeta.group == 'Cyberware') then
+			if (itemMeta.kind == 'Weapon' or (itemMeta.kind == 'Mod' and itemMeta.group == 'Cyberware')) and itemMeta.group2 then
 				comment = comment ..  ' / ' .. itemMeta.group2
 			end
 		end
@@ -172,10 +172,10 @@ function TweakDb:order(itemMeta, orderKind, orderPrefix)
 	end
 
 	if itemMeta.kind == 'Mod' then
-		order = order .. itemMeta.group .. '|'
+		order = order .. (itemMeta.group or '') .. '|'
 
 		if itemMeta.group == 'Cyberware' then
-			order = order .. itemMeta.group2 .. '|'
+			order = order .. (itemMeta.group2 or '') .. '|'
 		end
 	elseif itemMeta.kind == 'Pack' then
 		if itemMeta.pack == 'Clothing' and itemMeta.set == false and itemMeta.tag == false then
@@ -291,7 +291,7 @@ function TweakDb.toTweakId(tweakId, prefix)
 	end
 
 	if type(tweakId) == 'string' then
-		local hashHex, lenHex = tweakId:match('^<TDBID:([0-9A-Z]+):([0-9A-Z]+)>$')
+		local hashHex, lenHex = tweakId:match('^<TDBID:([0-9A-Fa-f]+):([0-9A-Fa-f]+)[:>]')
 		if hashHex and lenHex then
 			return TweakDBID.new(tonumber(hashHex, 16), tonumber(lenHex, 16))
 		elseif tweakId:find('%.') then
@@ -352,8 +352,7 @@ function TweakDb:toSlotTweakId(slotAlias, itemMeta)
 	local slotName = str.with(slotAlias, 'AttachmentSlots.')
 	local tweakId = TweakDBID.new(slotName)
 
-	--if not TDB.GetAttachmentSlotRecord(tweakId)
-	if not self:resolvable(tweakId) then
+	if not self:resolvable(tweakId) and not TweakDb.hasRecord(tweakId) then
 		local slotPrefix
 
 		if type(itemMeta) == 'table' and itemMeta.mod then
@@ -400,9 +399,79 @@ function TweakDb.localize(tweakId)
 	tweakId = TweakDb.toTweakId(tweakId)
 
 	return {
-		name = Game.GetLocalizedTextByKey(Game['TDB::GetLocKey;TweakDBID'](TweakDBID.new(tweakId, '.displayName'))),
-		comment = Game.GetLocalizedTextByKey(Game['TDB::GetLocKey;TweakDBID'](TweakDBID.new(tweakId, '.localizedDescription'))),
+		name = Game.GetLocalizedTextByKey(TDB.GetLocKeyDefault(TweakDBID.new(tweakId, '.displayName'))),
+		comment = Game.GetLocalizedTextByKey(TDB.GetLocKeyDefault(TweakDBID.new(tweakId, '.localizedDescription'))),
 	}
+end
+
+local itemTypeKinds = {
+	{ prefix = 'Wea_', kind = 'Weapon' },
+	{ prefix = 'Clo_', kind = 'Clothing' },
+	{ prefix = 'Cyb_', kind = 'Cyberware' },
+	{ prefix = 'Cyberware', kind = 'Cyberware' },
+	{ prefix = 'Prt_Program', kind = 'Quickhack' },
+	{ prefix = 'Prt_', kind = 'Mod' },
+	{ prefix = 'Gad_Grenade', kind = 'Grenade' },
+	{ prefix = 'Con_', kind = 'Consumable' },
+	{ prefix = 'Gen_CraftingMaterial', kind = 'Component' },
+}
+
+-- Builds item meta for a record that is not in the bundled database
+-- (eg. items and vehicles added in patch 2.0 and Phantom Liberty)
+function TweakDb.describeRecord(recordId)
+	local meta
+
+	pcall(function()
+		local tweakId = TweakDb.toTweakId(recordId)
+		local record = TweakDB:GetRecord(tweakId)
+
+		if not record then
+			return
+		end
+
+		local name = TweakDb.localize(tweakId).name
+
+		if record:IsA('gamedataItem_Record') then
+			local itemType = record:ItemType() and record:ItemType():Type().value or ''
+			local kind = 'Misc'
+
+			for _, itemTypeKind in ipairs(itemTypeKinds) do
+				if itemType:find('^' .. itemTypeKind.prefix) then
+					kind = itemTypeKind.kind
+					break
+				end
+			end
+
+			meta = { id = recordId, kind = kind, group = itemType, group2 = '2.0+', rng = true }
+
+			local qualityRecord = record:Quality()
+
+			if qualityRecord then
+				local quality = qualityRecord:Name()
+
+				if quality ~= 'Random' and quality ~= '' and quality ~= 'Invalid' then
+					meta.quality = quality
+				end
+			end
+		elseif record:IsA('gamedataVehicle_Record') then
+			meta = { id = recordId, kind = 'Vehicle' }
+		end
+
+		if meta then
+			meta.name = (name and name ~= '') and name:upper() or recordId
+		end
+	end)
+
+	return meta
+end
+
+-- Checks if the record exists in the game database
+function TweakDb.hasRecord(tweakId)
+	local success, record = pcall(function()
+		return TweakDB:GetRecord(TweakDb.toTweakId(tweakId))
+	end)
+
+	return success and record ~= nil
 end
 
 function TweakDb.extract(data)

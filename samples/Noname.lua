@@ -1,5 +1,7 @@
--- This is a real spec saved from my playthrough.
+-- This is a real spec saved from my playthrough in the game version 1.x.
 -- You can drop this to the specs directory to try to load.
+-- Since the patch 2.0 the old skills and perks are ignored (see "samples/specs/spec-02-character.lua"
+-- and "samples/specs/spec-03-perks.lua" for the new format), the rest of the spec is still valid.
 return {
 	Character = {
 		Level = 50,
