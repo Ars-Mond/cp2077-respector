@@ -39,6 +39,7 @@
 	-x!"%ModPath%\specs\??*.lua" ^
 	-x!"%ModPath%\.gitignore" ^
 	-x!"%ModPath%\debug.lua" ^
+	-x!"%ModPath%\tweakdb-dump.lua" ^
 	-x!"%ModPath%\db.sqlite3" ^
 	-x!"%ModPath%\respector*.log" ^
 	"%ReleaseZip%" ^

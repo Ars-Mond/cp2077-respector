@@ -8,7 +8,7 @@ local SimpleDb = mod.require('mod/helpers/SimpleDb')
 
 local tweaksGui = {}
 
-local respector, tweaker, tweakDb, equipAreaDb, persitentState
+local respector, tweaker, tweakDb, equipAreaDb, persitentState, persistentTweakDb
 
 local specialSearches = {
 	['ammo'] = { kind = 'Ammo' },
@@ -644,12 +644,17 @@ function tweaksGui.onTweakSearchChange()
 		searchTerm = ''
 	end
 
-	if searchTerm:len() < 2 then
+	if str.ulen(searchTerm) < 2 then
 		viewData.tweakSearchStarted = false
 		return
 	end
 
 	viewData.tweakSearchStarted = true
+
+	-- Keep the database in memory after the first search (it's big since patch 2.0)
+	if not persistentTweakDb then
+		persistentTweakDb = TweakDb:new(true)
+	end
 
 	tweakDb:load('mod/data/tweakdb-meta')
 

@@ -1,9 +1,31 @@
 local mod = ...
+local str = mod.require('mod/utils/str')
 
 local SimpleDb = {}
 SimpleDb.__index = SimpleDb
 
 local shared = {}
+
+-- Upper case field values for search (weak keys, so the cache goes away with the data)
+local upperCache = setmetatable({}, { __mode = 'k' })
+
+local function upperValue(item, field)
+	local cache = upperCache[item]
+
+	if not cache then
+		cache = {}
+		upperCache[item] = cache
+	end
+
+	local value = cache[field]
+
+	if value == nil then
+		value = str.upper(item[field])
+		cache[field] = value
+	end
+
+	return value
+end
 
 function SimpleDb:new(path, key)
 	local this = {
@@ -144,10 +166,16 @@ function SimpleDb:filter(criteria)
 end
 
 function SimpleDb:search(term, schema)
-	term = term:upper()
+	term = str.upper(term)
 
 	local termEsc = term:gsub('([^%w])', '%%%1')
-	local termRe = termEsc:gsub('%s+', '.* ') .. '.*'
+	local termWords = {}
+
+	for word in term:gmatch('%S+') do
+		table.insert(termWords, (word:gsub('([^%w])', '%%%1')))
+	end
+
+	local termRe = table.concat(termWords, '.*')
 
 	local key, item
 
@@ -161,7 +189,7 @@ function SimpleDb:search(term, schema)
 
 			for _, param in ipairs(schema) do
 				if item[param.field] then
-					local value = item[param.field]:upper()
+					local value = upperValue(item, param.field)
 
 					if term == value then
 						return key, self:complete(item), param.weight
@@ -171,7 +199,7 @@ function SimpleDb:search(term, schema)
 
 			for _, param in ipairs(schema) do
 				if item[param.field] then
-					local value = item[param.field]:upper()
+					local value = upperValue(item, param.field)
 					local position = value:find(termEsc)
 
 					if not position then

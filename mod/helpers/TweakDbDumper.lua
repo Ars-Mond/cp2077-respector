@@ -11,6 +11,7 @@ local recordTypes = {
 	'gamedataWeaponItem_Record',
 	'gamedataClothing_Record',
 	'gamedataConsumableItem_Record',
+	'gamedataGadget_Record',
 	'gamedataVehicle_Record',
 }
 

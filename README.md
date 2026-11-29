@@ -33,8 +33,11 @@ The mod was updated for the game version 2.x:
 - **Level:** Up to 60 with Phantom Liberty (the cap is read from the game).
 - **Items:** Item tiers with "Plus" (eg. `EpicPlus`, `LegendaryPlusPlus`), new weapon mod slots, 
   dynamic number of cyberware slots, removed upgrade components.
-- **Quick Tweaks:** Items and vehicles added in 2.0+ can be found by the exact record ID 
-  (eg. `Items.Preset_Overture_Kerry`).
+- **Quick Tweaks:** The item database is rebuilt from the game 2.x (about 8000 items and vehicles, 
+  including Phantom Liberty). The names are in Russian (the language of the database dump), 
+  the old English names are also searchable. Records missing in the database can be found by the exact record ID 
+  (eg. `Items.Preset_Overture_Kerry`). To display Cyrillic in the CET overlay set `"language": "Cyrillic"` 
+  in the `font` section of `bin/x64/plugins/cyber_engine_tweaks/config.json`.
 - Skills and perks from the specs saved in the game version 1.x are ignored, the rest of the spec is still loaded.
 
 ## Installation
@@ -251,6 +254,8 @@ Has the same results as `Respector.SaveSpec(nil, { timestamp = true })` but is s
 
 Writes all items and vehicles from the game database with localized names (in the current game language) 
 to `tweakdb-dump.lua` in the mod directory. The dump is used to rebuild the bundled item database for Quick Tweaks.
+The database is rebuilt with `python bin/build-meta.py mod/data/tweakdb-meta.lua tweakdb-dump.lua mod/data/tweakdb-meta.lua` 
+(requires `pip install lupa`).
 
 #### `Respector.ExecSpec(specData)`
 

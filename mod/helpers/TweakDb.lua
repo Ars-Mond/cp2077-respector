@@ -10,6 +10,7 @@ setmetatable(TweakDb, { __index = SimpleDb })
 
 local searchSchema = {
 	{ field = 'name', weight = 1 },
+	{ field = 'en', weight = 1 }, -- English name (the names are in the game language of the database dump)
 	{ field = 'tag', weight = 2 },
 	{ field = 'set', weight = 2 },
 	{ field = 'kind', weight = 2 },
