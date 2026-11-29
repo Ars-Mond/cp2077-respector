@@ -247,6 +247,11 @@ Calling without parameters `Respector.SaveSpec()` will save the spec with a defa
 Saves spec with a default name appended with the current date and time. 
 Has the same results as `Respector.SaveSpec(nil, { timestamp = true })` but is slightly shorter.
 
+#### `Respector.DumpTweakDb()`
+
+Writes all items and vehicles from the game database with localized names (in the current game language) 
+to `tweakdb-dump.lua` in the mod directory. The dump is used to rebuild the bundled item database for Quick Tweaks.
+
 #### `Respector.ExecSpec(specData)`
 
 Applies spec defined by `specData`. The format of the spec data is the same as for spec files. 

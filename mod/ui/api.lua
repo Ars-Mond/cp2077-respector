@@ -1,3 +1,5 @@
+local mod = ...
+
 local api = {}
 
 local respector, tweaker
@@ -41,6 +43,14 @@ function api.SpawnVehicle(vehicleTweakId, spawnDistance, unlockDoors, _)
 	end
 
 	return tweaker:spawnVehicle(vehicleTweakId, spawnDistance, unlockDoors)
+end
+
+function api.DumpTweakDb(outputPath, _)
+	if outputPath == api then
+		outputPath = _
+	end
+
+	return mod.require('mod/helpers/TweakDbDumper').run(outputPath)
 end
 
 return api
